@@ -425,13 +425,11 @@ async function boot(saved){
   $("read").classList.toggle("on", autoRead);
   $("shuffle").classList.toggle("on", shuffle);
   applyFilter(true);
-  // 回到上次看的單字（以單字本身定位，洗牌／篩選後仍準確）
-  let pos = -1;
-  if(st.w){ pos = order.findIndex(idx => base[idx] && base[idx].w === st.w); }
-  if(pos >= 0) k = pos;
-  else if(typeof st.k === "number" && st.k >= 0 && st.k < order.length) k = st.k;
+  // 每次打開都隨機：重新洗牌、從隨機單字開始
+  order = shuffled(base.length);
+  k = 0;
   render();
-  setPaused(!!st.paused);
+  setPaused(false);
 }
 if(window.claude?.hot?.ready) window.claude.hot.ready(boot);
 else boot({});
