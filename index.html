@@ -161,6 +161,9 @@
     </div>
     <div class="controls">
       <button class="btn tier" id="filter" title="篩選等級">全部</button>
+      <button class="btn tier" id="posfilter" title="篩選詞性">詞性</button>
+      <button class="btn tier" id="exfilter" title="只看有例句">例句</button>
+      <button class="btn tier" id="topicfilter" title="篩選主題">主題</button>
       <button class="btn" id="shuffle" title="隨機洗牌"><svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg></button>
       <button class="btn" id="read" title="自動朗讀"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M16 9a3 3 0 0 1 0 6"/></svg></button>
       <button class="btn" id="prev" title="上一個"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
@@ -191,6 +194,7 @@
   </div>
 
   <div class="loading" id="loading">載入單字庫中…</div>
+  <div class="loading" id="empty" style="display:none">這個組合沒有單字</div>
   <div class="hint" id="hint">點畫面換下一個 · ← → 切換 · 🔊 可聽發音</div>
   <div class="bottom">
     <div class="counter"><span id="idx">0</span> / <span id="total">0</span></div>
@@ -202,6 +206,16 @@
 <script>
 const INTERVAL = 9000;
 const TIER_NAME = {1:"核心高頻", 2:"常考", 3:"進階"};
+const POS_GROUPS = [
+  {label:"名詞", test:o=>o.includes("noun")},
+  {label:"動詞", test:o=>o.includes("verb")},
+  {label:"形容詞", test:o=>o.includes("adjective")},
+  {label:"副詞", test:o=>o.includes("adverb")},
+  {label:"其他", test:o=>!/noun|verb|adjective|adverb/.test(o)},
+];
+const POS_STATES = [0,1,2,3,4,5];
+const TOPICS = [["office","辦公室"],["hr","人事"],["finance","財務"],["marketing","行銷業務"],["manufacturing","生產"],["logistics","物流"],["travel","旅遊"],["dining","餐飲"],["retail","購物"],["tech","科技"],["health","醫療"],["legal","法律"]];
+const TOPIC_STATES = [0,1,2,3,4,5,6,7,8,9,10,11,12];
 const $ = id => document.getElementById(id);
 
 /* ===== 時鐘 ===== */
@@ -248,7 +262,7 @@ let ALL = [];            // 全部單字
 let base = [];           // 套用篩選後
 let order = [];          // base 的順序（可洗牌）
 let k = 0;               // order 指標
-let filter = 0, shuffle = false, paused = false, autoRead = false, timer = null;
+let filter = 0, posFilter = 0, topicFilter = 0, onlyEx = false, shuffle = false, paused = false, autoRead = false, timer = null;
 
 function cur(){ return base[order[k]]; }
 
@@ -263,10 +277,14 @@ function buildOrder(resetPos){
   else if(k >= order.length) k = 0;
 }
 function applyFilter(resetPos){
-  base = filter ? ALL.filter(x=>x.t===filter) : ALL;
+  const pg = posFilter ? POS_GROUPS[posFilter-1] : null;
+  const tp = topicFilter ? TOPICS[topicFilter-1][0] : null;
+  base = ALL.filter(x => (!filter||x.t===filter) && (!pg||pg.test(x.o||"")) && (!onlyEx||x.e) && (!tp||(x.g&&x.g.includes(tp))));
   buildOrder(resetPos);
   $("total").textContent = base.length;
 }
+function updatePosBtn(){ $("posfilter").textContent=posFilter?POS_GROUPS[posFilter-1].label:"詞性"; $("posfilter").classList.toggle("on",posFilter!==0); }
+function updateTopicBtn(){ $("topicfilter").textContent=topicFilter?TOPICS[topicFilter-1][1]:"主題"; $("topicfilter").classList.toggle("on",topicFilter!==0); }
 
 function render(){
   const it = cur(); if(!it) return;
@@ -305,10 +323,17 @@ function restartBar(){
 }
 function schedule(){
   clearTimeout(timer);
+  if(!base.length) return;
   restartBar();
   if(!paused) timer = setTimeout(()=>go(1), INTERVAL);
 }
+function view(){
+  if(base.length){ $("empty").style.display="none"; render(); }
+  else { $("card").style.visibility="hidden"; $("empty").style.display="grid"; $("idx").textContent=0; $("fill").style.width="0"; }
+  schedule();
+}
 function go(step){
+  if(!order.length) return;
   k = (k + step + order.length) % order.length;
   render(); schedule(); save();
 }
@@ -334,14 +359,23 @@ $("filter").onclick = e=>{
   $("filter").textContent = filter ? TIER_NAME[filter] : "全部";
   $("filter").classList.toggle("on", filter!==0);
   applyFilter(true);
-  render(); schedule(); save();
+  view(); save();
+};
+$("posfilter").onclick = e=>{ e.stopPropagation(); const i=(POS_STATES.indexOf(posFilter)+1)%POS_STATES.length; posFilter=POS_STATES[i]; updatePosBtn(); applyFilter(true); view(); save(); };
+$("topicfilter").onclick = e=>{ e.stopPropagation(); const i=(TOPIC_STATES.indexOf(topicFilter)+1)%TOPIC_STATES.length; topicFilter=TOPIC_STATES[i]; updateTopicBtn(); applyFilter(true); view(); save(); };
+$("exfilter").onclick = e=>{
+  e.stopPropagation();
+  onlyEx = !onlyEx;
+  $("exfilter").classList.toggle("on", onlyEx);
+  applyFilter(true);
+  view(); save();
 };
 $("shuffle").onclick = e=>{
   e.stopPropagation();
   shuffle = !shuffle;
   $("shuffle").classList.toggle("on", shuffle);
   buildOrder(true);
-  render(); schedule(); save();
+  view(); save();
 };
 $("read").onclick = e=>{
   e.stopPropagation();
@@ -394,7 +428,7 @@ document.addEventListener("visibilitychange", async ()=>{
 const LS_KEY = "toeic-standby-v1";
 function stateObj(){
   const c = cur();
-  return { w: c ? c.w : null, k, paused, filter, autoRead, shuffle };
+  return { w: c ? c.w : null, k, paused, filter, posFilter, topicFilter, onlyEx, autoRead, shuffle };
 }
 function save(){
   const st = stateObj();
@@ -410,6 +444,9 @@ function loadLocal(){
 async function boot(saved){
   const st = Object.assign(loadLocal(), saved || {});  // Claude 狀態優先，其次 localStorage
   filter = [0,1,2,3].includes(st.filter) ? st.filter : 0;
+  posFilter = POS_STATES.includes(st.posFilter) ? st.posFilter : 0;
+  topicFilter = TOPIC_STATES.includes(st.topicFilter) ? st.topicFilter : 0;
+  onlyEx = !!st.onlyEx;
   autoRead = !!st.autoRead;
   shuffle = !!st.shuffle;
   try{
@@ -422,14 +459,17 @@ async function boot(saved){
   $("loading").style.display = "none";
   $("filter").textContent = filter ? TIER_NAME[filter] : "全部";
   $("filter").classList.toggle("on", filter!==0);
+  $("exfilter").classList.toggle("on", onlyEx);
+  updatePosBtn();
+  updateTopicBtn();
   $("read").classList.toggle("on", autoRead);
   $("shuffle").classList.toggle("on", shuffle);
   applyFilter(true);
   // 每次打開都隨機：重新洗牌、從隨機單字開始
   order = shuffled(base.length);
   k = 0;
-  render();
-  setPaused(false);
+  paused = false;
+  view();
 }
 if(window.claude?.hot?.ready) window.claude.hot.ready(boot);
 else boot({});
