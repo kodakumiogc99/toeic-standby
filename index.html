@@ -390,15 +390,28 @@ document.addEventListener("visibilitychange", async ()=>{
   }
 });
 
-/* ===== 保留狀態 ===== */
-function save(){ window.claude?.hot?.snapshot(()=>({k,paused,filter,autoRead,shuffle})); }
+/* ===== 保留狀態（localStorage 記住上次進度；Claude 環境另存一份）===== */
+const LS_KEY = "toeic-standby-v1";
+function stateObj(){
+  const c = cur();
+  return { w: c ? c.w : null, k, paused, filter, autoRead, shuffle };
+}
+function save(){
+  const st = stateObj();
+  window.claude?.hot?.snapshot(()=>st);
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(st)); }catch(_){}
+}
+function loadLocal(){
+  try{ return JSON.parse(localStorage.getItem(LS_KEY) || "{}") || {}; }
+  catch(_){ return {}; }
+}
 
 /* ===== 載入資料後啟動 ===== */
 async function boot(saved){
-  saved = saved || {};
-  filter = [0,1,2,3].includes(saved.filter) ? saved.filter : 0;
-  autoRead = !!saved.autoRead;
-  shuffle = !!saved.shuffle;
+  const st = Object.assign(loadLocal(), saved || {});  // Claude 狀態優先，其次 localStorage
+  filter = [0,1,2,3].includes(st.filter) ? st.filter : 0;
+  autoRead = !!st.autoRead;
+  shuffle = !!st.shuffle;
   try{
     const res = await fetch("words.json");
     ALL = await res.json();
@@ -412,9 +425,13 @@ async function boot(saved){
   $("read").classList.toggle("on", autoRead);
   $("shuffle").classList.toggle("on", shuffle);
   applyFilter(true);
-  if(typeof saved.k==="number" && saved.k>=0 && saved.k<order.length) k = saved.k;
+  // 回到上次看的單字（以單字本身定位，洗牌／篩選後仍準確）
+  let pos = -1;
+  if(st.w){ pos = order.findIndex(idx => base[idx] && base[idx].w === st.w); }
+  if(pos >= 0) k = pos;
+  else if(typeof st.k === "number" && st.k >= 0 && st.k < order.length) k = st.k;
   render();
-  setPaused(!!saved.paused);
+  setPaused(!!st.paused);
 }
 if(window.claude?.hot?.ready) window.claude.hot.ready(boot);
 else boot({});
