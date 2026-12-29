@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>多益單字待機畫面</title>
+<meta name="claude:search" content="A full-screen iPhone StandBy-style standby screen that carousels through about 7000 frequency-ranked English/TOEIC vocabulary words while charging. Shows a live clock, date and weekday, plus a large rotating word card with phonetics, part of speech, Traditional Chinese meaning, an importance tier (core / common / advanced by COCA frequency) and example sentences for a curated subset. English text-to-speech pronunciation, tier filtering and shuffle. Like iOS 17 StandBy mode turned into a vocabulary flashcard screensaver.">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg0:#05070d; --bg1:#0c1322; --bg2:#121b30;
+    --ink:#f3f6fd; --ink-soft:#aeb8cf; --ink-dim:#6f7c99;
+    --gold:#f5c871; --gold-soft:#f1d9a6;
+    --blue:#7ea7ff; --purple:#c3a0ff;
+    --card-line:rgba(255,255,255,.08);
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;
+    background:radial-gradient(130% 120% at 18% 0%, var(--bg2) 0%, var(--bg1) 42%, var(--bg0) 100%);
+    color:var(--ink);
+    height:100dvh; width:100vw; overflow:hidden;
+    -webkit-user-select:none; user-select:none;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  body::before{
+    content:""; position:fixed; inset:-20%;
+    background:radial-gradient(40% 40% at 80% 85%, rgba(126,167,255,.10), transparent 70%),
+               radial-gradient(35% 35% at 12% 15%, rgba(245,200,113,.08), transparent 70%);
+    pointer-events:none; z-index:0;
+  }
+  .stage{position:relative; z-index:1; height:100%; width:100%; display:flex; flex-direction:column;}
+
+  .topbar{
+    position:absolute; top:clamp(14px,3.5vh,34px); left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:0 clamp(18px,4vw,46px); z-index:3;
+  }
+  .clock{line-height:.96;}
+  .clock .time{
+    font-weight:600; font-feature-settings:"tnum" 1;
+    font-size:clamp(2.4rem,8.5vw,5.6rem); letter-spacing:-.02em;
+    text-shadow:0 2px 30px rgba(0,0,0,.4);
+  }
+  .clock .time .sec{color:var(--ink-dim); font-weight:500;}
+  .clock .date{
+    margin-top:.25em; font-size:clamp(.8rem,2.3vw,1.15rem);
+    color:var(--ink-soft); font-weight:500; letter-spacing:.01em;
+  }
+  .controls{display:flex; gap:clamp(6px,1.4vw,10px); flex-wrap:wrap; justify-content:flex-end; max-width:62vw;}
+  .btn{
+    width:clamp(38px,5.2vw,46px); height:clamp(38px,5.2vw,46px);
+    border-radius:50%; border:1px solid var(--card-line);
+    background:rgba(255,255,255,.045); color:var(--ink-soft);
+    display:grid; place-items:center; cursor:pointer;
+    backdrop-filter:blur(8px); transition:.18s; font-size:0; flex:none;
+  }
+  .btn svg{width:46%; height:46%; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;}
+  .btn:hover,.btn:active{background:rgba(255,255,255,.12); color:var(--ink); transform:scale(1.05);}
+  .btn.on{color:var(--gold); border-color:rgba(245,200,113,.4); background:rgba(245,200,113,.1);}
+  .btn.tier{width:auto; border-radius:999px; padding:0 .95em; font-size:clamp(.68rem,1.7vw,.82rem); font-weight:600; letter-spacing:.04em;}
+
+  .card-wrap{
+    flex:1; display:flex; align-items:center; justify-content:center;
+    padding:clamp(76px,14vh,128px) clamp(20px,5vw,80px) clamp(52px,10vh,86px);
+    cursor:pointer;
+  }
+  .card{max-width:1100px; width:100%; text-align:center;
+    transition:opacity .5s ease, transform .5s cubic-bezier(.22,1,.36,1);}
+  .card.swap{opacity:0; transform:translateY(14px) scale(.985);}
+
+  .tags{display:flex; gap:.6em; justify-content:center; align-items:center; margin-bottom:clamp(14px,2.4vh,22px); flex-wrap:wrap;}
+  .pill{
+    display:inline-flex; align-items:center; gap:.45em;
+    font-size:clamp(.7rem,1.8vw,.9rem); font-weight:600; letter-spacing:.1em;
+    border-radius:999px; padding:.4em 1em;
+  }
+  .pill.pos{text-transform:uppercase; color:var(--ink-soft); border:1px solid var(--card-line); background:rgba(255,255,255,.04);}
+  .pill.tier{letter-spacing:.06em;}
+  .pill.rank{color:var(--ink-dim); border:1px solid var(--card-line); background:rgba(255,255,255,.03); font-feature-settings:"tnum" 1;}
+  .tier-1{color:var(--gold); border:1px solid rgba(245,200,113,.4); background:rgba(245,200,113,.08);}
+  .tier-2{color:var(--blue); border:1px solid rgba(126,167,255,.4); background:rgba(126,167,255,.08);}
+  .tier-3{color:var(--purple); border:1px solid rgba(195,160,255,.4); background:rgba(195,160,255,.08);}
+
+  .word-row{display:inline-flex; align-items:center; gap:.4em; justify-content:center; flex-wrap:nowrap;}
+  .word{
+    font-family:"Fraunces",serif; font-weight:600;
+    font-size:clamp(2.6rem,11.5vw,8.2rem); line-height:1; letter-spacing:-.015em;
+    text-shadow:0 4px 50px rgba(0,0,0,.45); word-break:break-word;
+  }
+  .speak{
+    flex:none; width:clamp(34px,5vw,52px); height:clamp(34px,5vw,52px); border-radius:50%;
+    border:1px solid var(--card-line); background:rgba(255,255,255,.05); color:var(--gold-soft);
+    display:grid; place-items:center; cursor:pointer; transition:.18s;
+  }
+  .speak svg{width:48%; height:48%; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;}
+  .speak:active{transform:scale(.9);}
+  .speak.playing{color:var(--gold); border-color:rgba(245,200,113,.5); background:rgba(245,200,113,.14);}
+
+  .phonetic{
+    margin-top:clamp(8px,1.6vh,16px); font-size:clamp(1rem,3vw,1.7rem);
+    color:var(--blue); font-weight:500;
+  }
+  .meaning{
+    margin-top:clamp(14px,2.6vh,26px); font-size:clamp(1.3rem,4.6vw,2.6rem);
+    font-weight:600; color:var(--ink); letter-spacing:.01em; line-height:1.3;
+    max-width:24ch; margin-left:auto; margin-right:auto;
+  }
+  .divider{width:46px; height:2px; border-radius:2px; background:var(--card-line);
+    margin:clamp(16px,2.6vh,26px) auto; display:none;}
+  .ex-en{
+    font-size:clamp(1rem,2.9vw,1.6rem); color:var(--ink); line-height:1.55;
+    max-width:40ch; margin:0 auto; font-weight:400;
+  }
+  .ex-en b{color:var(--gold-soft); font-weight:600; border-bottom:2px solid rgba(245,200,113,.4);}
+  .ex-zh{
+    margin-top:.55em; font-size:clamp(.88rem,2.3vw,1.2rem);
+    color:var(--ink-dim); line-height:1.5; max-width:40ch; margin-left:auto; margin-right:auto;
+  }
+
+  .bottom{
+    position:absolute; left:0; right:0; bottom:clamp(12px,2.6vh,26px);
+    display:flex; flex-direction:column; align-items:center; gap:9px; z-index:3; pointer-events:none;
+  }
+  .counter{font-size:clamp(.72rem,1.9vw,.9rem); color:var(--ink-dim); font-weight:500;
+    letter-spacing:.08em; font-feature-settings:"tnum" 1;}
+  .track{width:min(60%,420px); height:3px; border-radius:3px; background:rgba(255,255,255,.08); overflow:hidden;}
+  .fill{height:100%; width:0; background:linear-gradient(90deg,var(--gold),var(--gold-soft)); border-radius:3px;}
+  .fill.run{transition:width linear;}
+  .credit{font-size:clamp(.6rem,1.4vw,.7rem); color:rgba(111,124,153,.6); letter-spacing:.02em; text-align:center; padding:0 12px;}
+
+  .hint{
+    position:absolute; left:50%; bottom:calc(clamp(12px,2.6vh,26px) + 58px); transform:translateX(-50%);
+    font-size:.78rem; color:var(--ink-dim); opacity:1; transition:opacity .6s; z-index:3; pointer-events:none;
+    text-align:center; padding:0 16px;
+  }
+  .hint.hide{opacity:0;}
+
+  .loading{position:absolute; inset:0; display:grid; place-items:center; z-index:5; color:var(--ink-soft); font-size:1rem; letter-spacing:.1em;}
+
+  @media (orientation:portrait){
+    .topbar{flex-direction:column; align-items:center; gap:14px;}
+    .clock{text-align:center;}
+    .controls{max-width:92vw; justify-content:center;}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="topbar">
+    <div class="clock">
+      <div class="time" id="time">--:--</div>
+      <div class="date" id="date">—</div>
+    </div>
+    <div class="controls">
+      <button class="btn tier" id="filter" title="篩選等級">全部</button>
+      <button class="btn" id="shuffle" title="隨機洗牌"><svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg></button>
+      <button class="btn" id="read" title="自動朗讀"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M16 9a3 3 0 0 1 0 6"/></svg></button>
+      <button class="btn" id="prev" title="上一個"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+      <button class="btn" id="play" title="播放/暫停"><svg viewBox="0 0 24 24"><rect x="7" y="6" width="3.2" height="12" rx="1"/><rect x="14" y="6" width="3.2" height="12" rx="1"/></svg></button>
+      <button class="btn" id="next" title="下一個"><svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></button>
+      <button class="btn" id="wake" title="保持螢幕恆亮"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></button>
+      <button class="btn" id="full" title="全螢幕"><svg viewBox="0 0 24 24"><polyline points="4 9 4 4 9 4"/><polyline points="20 9 20 4 15 4"/><polyline points="4 15 4 20 9 20"/><polyline points="20 15 20 20 15 20"/></svg></button>
+    </div>
+  </div>
+
+  <div class="card-wrap" id="cardWrap">
+    <div class="card" id="card" style="visibility:hidden">
+      <div class="tags">
+        <span class="pill tier tier-1" id="tier">核心高頻</span>
+        <span class="pill pos" id="pos">noun</span>
+        <span class="pill rank" id="rank">#1</span>
+      </div>
+      <div class="word-row">
+        <span class="word" id="word">word</span>
+        <button class="speak" id="speak" title="發音"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a9 9 0 0 1 0 12"/></svg></button>
+      </div>
+      <div class="phonetic" id="phon"></div>
+      <div class="meaning" id="mean">單字</div>
+      <div class="divider" id="divider"></div>
+      <div class="ex-en" id="exEn"></div>
+      <div class="ex-zh" id="exZh"></div>
+    </div>
+  </div>
+
+  <div class="loading" id="loading">載入單字庫中…</div>
+  <div class="hint" id="hint">點畫面換下一個 · ← → 切換 · 🔊 可聽發音</div>
+  <div class="bottom">
+    <div class="counter"><span id="idx">0</span> / <span id="total">0</span></div>
+    <div class="track"><div class="fill" id="fill"></div></div>
+    <div class="credit">約 7000 字・字頻與分級依據 COCA／ECDICT・TOEIC 精選例句</div>
+  </div>
+</div>
+
+<script>
+const INTERVAL = 9000;
+const TIER_NAME = {1:"核心高頻", 2:"常考", 3:"進階"};
+const $ = id => document.getElementById(id);
+
+/* ===== 時鐘 ===== */
+const WK = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+function tick(){
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2,"0");
+  const mm = String(d.getMinutes()).padStart(2,"0");
+  const ss = String(d.getSeconds()).padStart(2,"0");
+  $("time").innerHTML = `${hh}:${mm}<span class="sec">:${ss}</span>`;
+  $("date").textContent = `${d.getMonth()+1} 月 ${d.getDate()} 日　${WK[d.getDay()]}`;
+}
+setInterval(tick,1000); tick();
+
+/* ===== 發音 (Web Speech API) ===== */
+let enVoice=null;
+function pickVoice(){
+  if(!("speechSynthesis" in window)) return;
+  const vs = speechSynthesis.getVoices();
+  enVoice = vs.find(v=>/en[-_]US/i.test(v.lang)) || vs.find(v=>/^en/i.test(v.lang)) || null;
+}
+if("speechSynthesis" in window){ speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); }
+function stripTags(s){ return (s||"").replace(/<[^>]+>/g,""); }
+function speak(text, onend){
+  if(!("speechSynthesis" in window)){ onend&&onend(); return; }
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    if(enVoice) u.voice = enVoice;
+    u.lang = "en-US"; u.rate = .9; u.pitch = 1;
+    if(onend) u.onend = onend;
+    speechSynthesis.speak(u);
+  }catch(_){ onend&&onend(); }
+}
+function speakCard(){
+  const it = cur(); if(!it) return;
+  const sp = $("speak"); sp.classList.add("playing");
+  const text = it.w + (it.e ? (". " + stripTags(it.e)) : "");
+  speak(text, ()=>sp.classList.remove("playing"));
+}
+
+/* ===== 資料與狀態 ===== */
+let ALL = [];            // 全部單字
+let base = [];           // 套用篩選後
+let order = [];          // base 的順序（可洗牌）
+let k = 0;               // order 指標
+let filter = 0, shuffle = false, paused = false, autoRead = false, timer = null;
+
+function cur(){ return base[order[k]]; }
+
+function shuffled(n){
+  const a = Array.from({length:n}, (_,x)=>x);
+  for(let x=a.length-1;x>0;x--){ const y=Math.floor(Math.random()*(x+1)); [a[x],a[y]]=[a[y],a[x]]; }
+  return a;
+}
+function buildOrder(resetPos){
+  order = shuffle ? shuffled(base.length) : Array.from({length:base.length},(_,x)=>x);
+  if(resetPos) k = 0;
+  else if(k >= order.length) k = 0;
+}
+function applyFilter(resetPos){
+  base = filter ? ALL.filter(x=>x.t===filter) : ALL;
+  buildOrder(resetPos);
+  $("total").textContent = base.length;
+}
+
+function render(){
+  const it = cur(); if(!it) return;
+  const card = $("card");
+  card.style.visibility = "visible";
+  card.classList.add("swap");
+  setTimeout(()=>{
+    $("tier").textContent = TIER_NAME[it.t];
+    $("tier").className = "pill tier tier-"+it.t;
+    $("pos").textContent = it.o || "";
+    $("pos").style.display = it.o ? "" : "none";
+    $("rank").textContent = "#" + (ALL.indexOf(it)+1);
+    $("word").textContent = it.w;
+    $("phon").textContent = it.p || "";
+    $("phon").style.display = it.p ? "" : "none";
+    $("mean").textContent = it.m || "";
+    if(it.e){
+      $("divider").style.display = "block";
+      $("exEn").innerHTML = it.e;
+      $("exZh").textContent = it.z || "";
+    }else{
+      $("divider").style.display = "none";
+      $("exEn").innerHTML = "";
+      $("exZh").textContent = "";
+    }
+    $("idx").textContent = k+1;
+    card.classList.remove("swap");
+    if(autoRead) speakCard();
+  },260);
+}
+function restartBar(){
+  const f = $("fill");
+  f.classList.remove("run"); f.style.width="0";
+  void f.offsetWidth;
+  if(!paused){ f.classList.add("run"); f.style.transitionDuration=INTERVAL+"ms"; f.style.width="100%"; }
+}
+function schedule(){
+  clearTimeout(timer);
+  restartBar();
+  if(!paused) timer = setTimeout(()=>go(1), INTERVAL);
+}
+function go(step){
+  k = (k + step + order.length) % order.length;
+  render(); schedule(); save();
+}
+function setPaused(p){
+  paused = p;
+  $("play").classList.toggle("on", p);
+  $("play").innerHTML = p
+    ? '<svg viewBox="0 0 24 24"><polygon points="7 5 19 12 7 19 7 5"/></svg>'
+    : '<svg viewBox="0 0 24 24"><rect x="7" y="6" width="3.2" height="12" rx="1"/><rect x="14" y="6" width="3.2" height="12" rx="1"/></svg>';
+  schedule(); save();
+}
+
+/* ===== 控制 ===== */
+$("prev").onclick = e=>{e.stopPropagation(); go(-1);};
+$("next").onclick = e=>{e.stopPropagation(); go(1);};
+$("play").onclick = e=>{e.stopPropagation(); setPaused(!paused);};
+$("cardWrap").onclick = ()=>{ hideHint(); go(1); };
+$("speak").onclick = e=>{ e.stopPropagation(); hideHint(); speakCard(); };
+
+$("filter").onclick = e=>{
+  e.stopPropagation();
+  filter = (filter+1) % 4;
+  $("filter").textContent = filter ? TIER_NAME[filter] : "全部";
+  $("filter").classList.toggle("on", filter!==0);
+  applyFilter(true);
+  render(); schedule(); save();
+};
+$("shuffle").onclick = e=>{
+  e.stopPropagation();
+  shuffle = !shuffle;
+  $("shuffle").classList.toggle("on", shuffle);
+  buildOrder(true);
+  render(); schedule(); save();
+};
+$("read").onclick = e=>{
+  e.stopPropagation();
+  autoRead = !autoRead;
+  $("read").classList.toggle("on", autoRead);
+  if(autoRead) speakCard(); else if("speechSynthesis" in window) speechSynthesis.cancel();
+  save();
+};
+
+addEventListener("keydown", e=>{
+  if(!base.length) return;
+  if(e.key==="ArrowRight"){ go(1); hideHint(); }
+  else if(e.key==="ArrowLeft"){ go(-1); hideHint(); }
+  else if(e.key===" "){ e.preventDefault(); setPaused(!paused); }
+  else if(e.key.toLowerCase()==="s"){ speakCard(); }
+});
+
+let hinted=false;
+function hideHint(){ if(!hinted){ hinted=true; $("hint").classList.add("hide"); } }
+setTimeout(hideHint, 7000);
+
+/* 全螢幕 */
+$("full").onclick = async e=>{
+  e.stopPropagation();
+  try{
+    if(!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else await document.exitFullscreen();
+  }catch(_){}
+};
+
+/* 螢幕恆亮 (Wake Lock) */
+let wl=null;
+$("wake").onclick = async e=>{
+  e.stopPropagation();
+  const btn=$("wake");
+  try{
+    if(wl){ await wl.release(); wl=null; btn.classList.remove("on"); return; }
+    wl = await navigator.wakeLock.request("screen");
+    btn.classList.add("on");
+    wl.addEventListener("release", ()=>{ wl=null; btn.classList.remove("on"); });
+  }catch(_){ btn.classList.remove("on"); }
+};
+document.addEventListener("visibilitychange", async ()=>{
+  if(wl && document.visibilityState==="visible"){
+    try{ wl = await navigator.wakeLock.request("screen"); }catch(_){}
+  }
+});
+
+/* ===== 保留狀態 ===== */
+function save(){ window.claude?.hot?.snapshot(()=>({k,paused,filter,autoRead,shuffle})); }
+
+/* ===== 載入資料後啟動 ===== */
+async function boot(saved){
+  saved = saved || {};
+  filter = [0,1,2,3].includes(saved.filter) ? saved.filter : 0;
+  autoRead = !!saved.autoRead;
+  shuffle = !!saved.shuffle;
+  try{
+    const res = await fetch("words.json");
+    ALL = await res.json();
+  }catch(err){
+    $("loading").textContent = "單字庫載入失敗";
+    return;
+  }
+  $("loading").style.display = "none";
+  $("filter").textContent = filter ? TIER_NAME[filter] : "全部";
+  $("filter").classList.toggle("on", filter!==0);
+  $("read").classList.toggle("on", autoRead);
+  $("shuffle").classList.toggle("on", shuffle);
+  applyFilter(true);
+  if(typeof saved.k==="number" && saved.k>=0 && saved.k<order.length) k = saved.k;
+  render();
+  setPaused(!!saved.paused);
+}
+if(window.claude?.hot?.ready) window.claude.hot.ready(boot);
+else boot({});
+</script>
+</body>
+</html>
